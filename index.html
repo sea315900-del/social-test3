@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>퀴즈 어드벤처 - 사회 2단원</title>
+<style>
+  :root{
+    --sky-top:#5EC8F2;
+    --sky-bottom:#B8ECFF;
+    --ground:#8B5A2B;
+    --ground-top:#5BAA3C;
+    --brick:#C97B3D;
+    --block:#F2B33D;
+    --coin:#FFD54A;
+    --hud-bg:#2B2140;
+    --accent:#FF5B4A;
+    --white:#FFFCF5;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;background:#111;font-family:'Trebuchet MS','Malgun Gothic',sans-serif;overflow:hidden;}
+  #wrap{
+    position:relative;
+    width:100%;
+    max-width:900px;
+    margin:0 auto;
+    aspect-ratio:16/10;
+    background:linear-gradient(var(--sky-top),var(--sky-bottom));
+    overflow:hidden;
+    border:6px solid var(--hud-bg);
+    box-shadow:0 0 40px rgba(0,0,0,.6);
+  }
+  canvas{display:block;width:100%;height:100%;}
+
+  #hud{
+    position:absolute;top:0;left:0;right:0;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:8px 14px;
+    background:linear-gradient(180deg, rgba(43,33,64,.92), rgba(43,33,64,0));
+    color:var(--white);
+    font-weight:bold;
+    font-size:15px;
+    z-index:5;
+    pointer-events:none;
+  }
+  #hud .grp{display:flex;gap:14px;align-items:center;}
+  .coin-icon{
+    display:inline-block;width:14px;height:14px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #FFF3B0, var(--coin) 60%, #C98A1E);
+    box-shadow:0 0 3px rgba(0,0,0,.5) inset;
+  }
+  .heart{color:#FF5B7A;font-size:16px;}
+
+  #startScreen,#winScreen,#loseScreen{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:linear-gradient(160deg,#2B2140,#4A2E63);
+    color:var(--white);
+    text-align:center;
+    z-index:20;
+    padding:20px;
+  }
+  #startScreen h1{
+    font-size:clamp(22px,4vw,34px);
+    margin:0 0 6px;
+    color:var(--coin);
+    text-shadow:2px 2px 0 #A65B1E, -1px -1px 0 #000;
+    letter-spacing:1px;
+  }
+  #startScreen p{margin:4px 0;font-size:14px;opacity:.9;max-width:480px;line-height:1.6;}
+  .bigBtn{
+    margin-top:18px;
+    padding:12px 30px;
+    font-size:16px;
+    font-weight:bold;
+    color:#fff;
+    background:linear-gradient(180deg,#FF7A63,var(--accent));
+    border:none;border-bottom:4px solid #B33A2C;
+    border-radius:10px;
+    cursor:pointer;
+    transition:transform .08s;
+  }
+  .bigBtn:active{transform:translateY(3px);border-bottom-width:1px;}
+
+  #quizModal{
+    position:absolute;inset:0;
+    display:none;
+    align-items:center;justify-content:center;
+    background:rgba(10,8,20,.72);
+    z-index:15;
+    padding:14px;
+  }
+  #quizBox{
+    background:var(--white);
+    border-radius:16px;
+    padding:20px;
+    width:min(92%,520px);
+    box-shadow:0 10px 0 rgba(0,0,0,.25);
+    border:4px solid var(--hud-bg);
+  }
+  #quizCategory{
+    display:inline-block;
+    background:var(--accent);color:#fff;font-size:11px;font-weight:bold;
+    padding:3px 10px;border-radius:20px;margin-bottom:8px;
+  }
+  #quizQ{font-size:16px;font-weight:bold;color:#2B2140;margin:6px 0 14px;line-height:1.5;}
+  .opt{
+    display:block;width:100%;
+    text-align:left;
+    background:#F4F1EA;
+    border:2px solid #ddd;
+    border-radius:10px;
+    padding:10px 14px;
+    margin:8px 0;
+    font-size:14px;
+    cursor:pointer;
+    color:#2B2140;
+    transition:background .12s,border-color .12s;
+  }
+  .opt:hover{background:#FFE9C7;border-color:var(--coin);}
+  .opt.correct{background:#CDEFC8;border-color:#4CAF50;}
+  .opt.wrong{background:#FBD1CC;border-color:var(--accent);}
+  #feedback{margin-top:10px;font-size:13px;font-weight:bold;min-height:18px;color:#2B2140;}
+
+  #controls{
+    position:absolute;bottom:0;left:0;right:0;
+    display:flex;justify-content:space-between;
+    padding:10px;
+    z-index:6;
+    pointer-events:none;
+  }
+  #controls button{
+    pointer-events:all;
+    width:56px;height:56px;
+    border-radius:50%;
+    border:none;
+    background:rgba(43,33,64,.55);
+    color:#fff;font-size:20px;font-weight:bold;
+    touch-action:none;
+    user-select:none;
+  }
+  #controls .left-pad{display:flex;gap:10px;}
+  #hint{
+    position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
+    color:rgba(255,255,255,.85);font-size:11px;z-index:4;pointer-events:none;
+    text-shadow:0 1px 2px rgba(0,0,0,.6);
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="grp"><span class="coin-icon"></span><span id="coinCount">0</span> / <span id="coinTotal">0</span></div>
+    <div class="grp" id="heartsRow"></div>
+  </div>
+
+  <div id="hint">← → 이동 · 스페이스/↑ 점프 · ? 블록에 닿으면 퀴즈!</div>
+
+  <div id="controls">
+    <div class="left-pad">
+      <button id="btnLeft">◀</button>
+      <button id="btnRight">▶</button>
+    </div>
+    <button id="btnJump">⤴</button>
+  </div>
+
+  <div id="startScreen">
+    <h1>🍄 퀴즈 어드벤처 🍄</h1>
+    <p>사회 2단원 「기후와 우리나라의 자연재해 · 인구 분포」 내용으로 만든 점프 게임이에요.<br>
+    ? 블록에 부딪히면 퀴즈가 나와요. 정답을 맞히면 코인을 얻고, 틀리면 하트가 줄어들어요.<br>
+    깃발에 도착하면 클리어!</p>
+    <button class="bigBtn" id="startBtn">게임 시작</button>
+  </div>
+
+  <div id="winScreen" style="display:none;">
+    <h1>🎉 클리어! 🎉</h1>
+    <p id="winStats"></p>
+    <button class="bigBtn" id="restartBtn1">다시 하기</button>
+  </div>
+
+  <div id="loseScreen" style="display:none;">
+    <h1>💥 게임 오버</h1>
+    <p id="loseStats"></p>
+    <button class="bigBtn" id="restartBtn2">다시 도전</button>
+  </div>
+
+  <div id="quizModal">
+    <div id="quizBox">
+      <span id="quizCategory"></span>
+      <div id="quizQ"></div>
+      <div id="opts"></div>
+      <div id="feedback"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------------- Quiz bank (from 사회 2단원) ----------------
+  const QUIZ = [
+    {cat:"기후", q:"오랜 기간 한 지역에서 나타나는 평균적이고 종합적인 대기 상태를 무엇이라고 할까요?", opts:["날씨","기후","계절","환경"], answer:1},
+    {cat:"기후", q:"기후를 구성하는 세 가지 요소가 아닌 것은?", opts:["기온","강수","바람","인구"], answer:3},
+    {cat:"기후", q:"우리나라에서 여름에 부는 덥고 습한 바람은 어느 쪽에서 불어올까요?", opts:["북서쪽","남쪽","동쪽","서쪽"], answer:1},
+    {cat:"기후", q:"지도에서 기온이 같은 곳을 연결한 선을 무엇이라고 할까요?", opts:["등온선","등압선","경계선","기준선"], answer:0},
+    {cat:"기후", q:"우리나라의 연 강수량은 대체로 어느 쪽으로 갈수록 많아질까요?", opts:["북쪽","남쪽","동쪽","중앙"], answer:1},
+    {cat:"자연재해", q:"중국이나 몽골 사막의 모래먼지가 바람을 타고 날아오는 봄철 현상은?", opts:["황사","폭설","한파","태풍"], answer:0},
+    {cat:"자연재해", q:"짧은 시간 동안 눈이 많이 내리는 겨울철 현상을 무엇이라고 할까요?", opts:["폭염","호우","폭설","가뭄"], answer:2},
+    {cat:"자연재해", q:"대체로 우리나라 남서쪽에서 북동쪽으로 이동하며 많은 비와 강한 바람을 몰고 오는 자연재해는?", opts:["한파","태풍","황사","가뭄"], answer:1},
+    {cat:"자연재해", q:"자연재해를 주의시키기 위해 제공하는 정보를 무엇이라고 할까요?", opts:["긴급재난문자","기상특보","행동요령","일기예보"], answer:1},
+    {cat:"기후변화", q:"기후 변화의 가장 큰 원인은 무엇일까요?", opts:["화산 폭발","지구온난화","태풍 증가","해류 변화"], answer:1},
+    {cat:"기후변화", q:"2015년 세계가 기후변화에 대응하기 위해 채택한 협정은?", opts:["파리협정","교토협정","런던협정","베를린협정"], answer:0},
+    {cat:"기후변화", q:"기후변화로 계절 길이가 어떻게 달라지고 있을까요?", opts:["여름이 짧아지고 겨울이 길어짐","여름이 길어지고 겨울이 짧아짐","봄이 사라짐","변화 없음"], answer:1},
+    {cat:"인구분포", q:"일정한 넓이(1㎢) 안에 사는 사람 수를 무엇이라고 할까요?", opts:["인구밀도","인구분포","인구구조","인구이동"], answer:0},
+    {cat:"인구분포", q:"1950~1960년대 우리나라 인구 분포에 가장 큰 영향을 준 것은?", opts:["인문환경","자연환경","교통시설","산업단지"], answer:1},
+    {cat:"인구분포", q:"1960년대 이후 도시가 발달하면서 인구 분포에 영향을 준 요인은?", opts:["기후","지형","인문환경(일자리, 교통 등)","강수량"], answer:2},
+    {cat:"인구분포", q:"오늘날 우리나라 인구의 절반 정도가 집중되어 있는 지역은?", opts:["영남권","호남권","수도권","강원권"], answer:2},
+    {cat:"인구분포", q:"청장년층은 몇 세부터 몇 세까지를 말할까요?", opts:["0~14세","15~64세","65세 이상","전 연령"], answer:1},
+    {cat:"인구문제", q:"인구가 집중하는 수도권에서 나타나는 문제가 아닌 것은?", opts:["주택 부족","교통 혼잡","빈집과 폐교","쓰레기·환경 문제"], answer:2},
+    {cat:"인구문제", q:"신선한 식품을 손쉽게 구하기 어려운 지역을 무엇이라고 부를까요?", opts:["식품사막","도시공동화","인구절벽","공동화현상"], answer:0},
+    {cat:"인구정책", q:"고향이나 관심 지역에 기부하여 균형 발전을 유도하는 제도는?", opts:["지역상품권","고향사랑기부제","균형발전세","지역기금제"], answer:1},
+  ];
+
+  function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+  const quizQueue = shuffle(QUIZ.slice());
+  let quizIndex = 0;
+
+  // ---------------- Canvas setup ----------------
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('wrap');
+  function resize(){
+    canvas.width = wrap.clientWidth;
+    canvas.height = wrap.clientHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const GRAVITY = 0.85;
+  const GROUND_Y_RATIO = 0.82;
+
+  // World layout (in world units, scaled to canvas). Use fixed world width, scroll camera.
+  const WORLD_W = 3600;
+  let groundY;
+
+  // Blocks: type 'q' (quiz block), 'brick', platform segments defined as ground gaps not needed; keep simple flat ground with floating platforms + quiz blocks + flag at the end.
+  const blocks = [
+    {x:420, w:56, h:40, type:'q', used:false},
+    {x:700, w:56, h:40, type:'q', used:false},
+    {x:980, w:56, h:40, type:'q', used:false},
+    {x:1260,w:56, h:40, type:'q', used:false},
+    {x:1540,w:56, h:40, type:'q', used:false},
+    {x:1820,w:56, h:40, type:'q', used:false},
+    {x:2100,w:56, h:40, type:'q', used:false},
+    {x:2380,w:56, h:40, type:'q', used:false},
+    {x:2660,w:56, h:40, type:'q', used:false},
+    {x:2940,w:56, h:40, type:'q', used:false},
+    {x:3200,w:56, h:40, type:'q', used:false},
+  ];
+  // simple raised platforms for visual variety (non-colliding-critical, but do collide)
+  const platforms = [
+    {x:560,y:0,w:160,h:22},
+    {x:1120,y:0,w:160,h:22},
+    {x:1680,y:0,w:160,h:22},
+    {x:2240,y:0,w:160,h:22},
+    {x:2800,y:0,w:160,h:22},
+  ];
+
+  const flagX = WORLD_W - 140;
+
+  let coins = 0;
+  const coinTotal = blocks.length;
+  document.getElementById('coinTotal').textContent = coinTotal;
+
+  let lives = 3;
+  function renderHearts(){
+    const row = document.getElementById('heartsRow');
+    row.innerHTML = '';
+    for(let i=0;i<3;i++){
+      const s = document.createElement('span');
+      s.className='heart';
+      s.textContent = i < lives ? '❤' : '🖤';
+      row.appendChild(s);
+    }
+  }
+  renderHearts();
+
+  const player = {
+    x:60, y:0, w:34, h:44,
+    vx:0, vy:0,
+    onGround:false,
+    facing:1,
+    speed:4.6,
+    jumping:false,
+    bumpCooldown:0
+  };
+
+  let camX = 0;
+  let gameState = 'start'; // start | playing | quiz | win | lose
+  let keys = {left:false,right:false,jump:false};
+
+  function worldGroundY(){
+    return canvas.height * GROUND_Y_RATIO;
+  }
+
+  function resetGame(){
+    coins = 0;
+    lives = 3;
+    blocks.forEach(b=>b.used=false);
+    player.x = 60; player.vx=0; player.vy=0; player.onGround=true;
+    camX = 0;
+    document.getElementById('coinCount').textContent = coins;
+    renderHearts();
+    quizIndex = 0;
+    shuffle(quizQueue);
+  }
+
+  // ---------------- Input ----------------
+  window.addEventListener('keydown', e=>{
+    if(e.code==='ArrowLeft'||e.code==='KeyA') keys.left=true;
+    if(e.code==='ArrowRight'||e.code==='KeyD') keys.right=true;
+    if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){ keys.jump=true; e.preventDefault(); }
+  });
+  window.addEventListener('keyup', e=>{
+    if(e.code==='ArrowLeft'||e.code==='KeyA') keys.left=false;
+    if(e.code==='ArrowRight'||e.code==='KeyD') keys.right=false;
+    if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW') keys.jump=false;
+  });
+
+  function bindHold(el, onDown, onUp){
+    el.addEventListener('mousedown',onDown); el.addEventListener('touchstart',e=>{e.preventDefault();onDown();});
+    el.addEventListener('mouseup',onUp); el.addEventListener('mouseleave',onUp);
+    el.addEventListener('touchend',e=>{e.preventDefault();onUp();});
+  }
+  bindHold(document.getElementById('btnLeft'), ()=>keys.left=true, ()=>keys.left=false);
+  bindHold(document.getElementById('btnRight'), ()=>keys.right=true, ()=>keys.right=false);
+  bindHold(document.getElementById('btnJump'), ()=>keys.jump=true, ()=>keys.jump=false);
+
+  // ---------------- Quiz modal ----------------
+  const quizModal = document.getElementById('quizModal');
+  const quizQ = document.getElementById('quizQ');
+  const quizCat = document.getElementById('quizCategory');
+  const optsDiv = document.getElementById('opts');
+  const feedback = document.getElementById('feedback');
+
+  function openQuiz(blockRef){
+    gameState = 'quiz';
+    const item = quizQueue[quizIndex % quizQueue.length];
+    quizIndex++;
+    quizCat.textContent = item.cat;
+    quizQ.textContent = item.q;
+    optsDiv.innerHTML = '';
+    feedback.textContent = '';
+    const order = item.opts.map((t,i)=>({t,i}));
+    shuffle(order);
+    order.forEach(o=>{
+      const b = document.createElement('button');
+      b.className='opt';
+      b.textContent = o.t;
+      b.onclick = ()=>{
+        const correct = o.i === item.answer;
+        [...optsDiv.children].forEach(c=>c.onclick=null);
+        if(correct){
+          b.classList.add('correct');
+          feedback.textContent = '정답이에요! 코인 획득 🎉';
+          feedback.style.color = '#3C8C3C';
+          coins++;
+          document.getElementById('coinCount').textContent = coins;
+          blockRef.used = true;
+        } else {
+          b.classList.add('wrong');
+          [...optsDiv.children][item.opts.length ? order.findIndex(x=>x.i===item.answer) : 0];
+          order.forEach((oo,idx)=>{ if(oo.i===item.answer) optsDiv.children[idx].classList.add('correct'); });
+          feedback.textContent = '아쉬워요! 하트가 줄어들어요 💔';
+          feedback.style.color = '#C9433A';
+          lives--;
+          renderHearts();
+        }
+        setTimeout(()=>{
+          quizModal.style.display='none';
+          gameState='playing';
+          if(lives<=0){ triggerLose(); }
+        }, 950);
+      };
+      optsDiv.appendChild(b);
+    });
+    quizModal.style.display='flex';
+  }
+
+  function triggerLose(){
+    gameState='lose';
+    document.getElementById('loseStats').textContent = `획득한 코인: ${coins} / ${coinTotal}`;
+    document.getElementById('loseScreen').style.display='flex';
+  }
+  function triggerWin(){
+    gameState='win';
+    document.getElementById('winStats').textContent = `획득한 코인: ${coins} / ${coinTotal}  ·  남은 하트: ${lives}`;
+    document.getElementById('winScreen').style.display='flex';
+  }
+
+  // ---------------- Physics / update ----------------
+  function rectsOverlap(ax,ay,aw,ah,bx,by,bw,bh){
+    return ax < bx+bw && ax+aw > bx && ay < by+bh && ay+ah > by;
+  }
+
+  function update(){
+    if(gameState!=='playing') return;
+    groundY = worldGroundY();
+
+    if(keys.left){ player.vx = -player.speed; player.facing=-1; }
+    else if(keys.right){ player.vx = player.speed; player.facing=1; }
+    else { player.vx *= 0.6; }
+
+    if(keys.jump && player.onGround){
+      player.vy = -15.5;
+      player.onGround = false;
+    }
+
+    player.vy += GRAVITY;
+    if(player.vy>18) player.vy=18;
+
+    player.x += player.vx;
+    if(player.x<10) player.x=10;
+    if(player.x> WORLD_W-30) player.x = WORLD_W-30;
+
+    player.y += player.vy;
+
+    // ground collision
+    const feetY = groundY - player.h;
+    player.onGround = false;
+    if(player.y >= feetY){
+      // check platforms first (landing on top)
+      player.y = feetY;
+      player.vy = 0;
+      player.onGround = true;
+    }
+
+    // platform collisions (top-landing only, simple)
+    for(const p of platforms){
+      const py = groundY - 170;
+      const px = p.x, pw = p.w, ph = p.h;
+      const prevBottom = player.y + player.h - player.vy;
+      if(rectsOverlap(player.x,player.y,player.w,player.h, px,py,pw,ph)){
+        if(player.vy>=0 && prevBottom <= py+2){
+          player.y = py - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
+      }
+    }
+
+    // quiz block collisions (bump from below or touch from side/top opens quiz)
+    for(const b of blocks){
+      if(b.used) continue;
+      const by = groundY - 170;
+      if(rectsOverlap(player.x,player.y,player.w,player.h, b.x,by,b.w,b.h)){
+        if(gameState==='playing'){
+          openQuiz(b);
+        }
+        break;
+      }
+    }
+
+    // flag / win
+    if(player.x >= flagX){
+      triggerWin();
+    }
+
+    // camera follow
+    const targetCam = player.x - canvas.width*0.35;
+    camX = Math.max(0, Math.min(targetCam, WORLD_W - canvas.width));
+  }
+
+  // ---------------- Draw ----------------
+  function drawBackground(){
+    // sky gradient already via CSS bg; draw hills / clouds
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    for(let i=0;i<6;i++){
+      const hx = (i*500 - camX*0.3) % (canvas.width+400) - 200;
+      ctx.fillStyle = '#7FD17A';
+      ctx.beginPath();
+      ctx.ellipse(hx, canvas.height*0.72, 120, 60, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#FFFFFF';
+    for(let i=0;i<5;i++){
+      const cx = (i*420 - camX*0.15) % (canvas.width+300) - 150;
+      const cy = 50 + (i%3)*30;
+      cloud(cx,cy);
+    }
+    ctx.restore();
+  }
+  function cloud(cx,cy){
+    ctx.beginPath();
+    ctx.arc(cx,cy,18,0,Math.PI*2);
+    ctx.arc(cx+20,cy-8,22,0,Math.PI*2);
+    ctx.arc(cx+42,cy,18,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  function drawGround(){
+    const gY = worldGroundY();
+    ctx.fillStyle = getCSS('--ground-top');
+    ctx.fillRect(0-camX%40, gY, canvas.width+80, 14);
+    ctx.fillStyle = getCSS('--ground');
+    ctx.fillRect(-camX, gY+14, WORLD_W, canvas.height-gY-14);
+    // brick texture lines
+    ctx.strokeStyle = 'rgba(0,0,0,.15)';
+    ctx.lineWidth=1;
+    for(let x=0; x< WORLD_W; x+=40){
+      const sx = x - camX;
+      if(sx> -40 && sx< canvas.width+40){
+        ctx.beginPath(); ctx.moveTo(sx, gY+14); ctx.lineTo(sx, canvas.height); ctx.stroke();
+      }
+    }
+  }
+
+  function getCSS(v){
+    return getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  }
+
+  function drawPlatforms(){
+    const gY = worldGroundY();
+    for(const p of platforms){
+      const sx = p.x - camX;
+      if(sx< -200 || sx> canvas.width+200) continue;
+      const py = gY-170;
+      ctx.fillStyle = getCSS('--brick');
+      ctx.fillRect(sx, py, p.w, p.h);
+      ctx.strokeStyle='rgba(0,0,0,.25)';
+      ctx.strokeRect(sx,py,p.w,p.h);
+      // brick grid
+      ctx.fillStyle='rgba(0,0,0,.12)';
+      for(let i=0;i<p.w;i+=20){
+        ctx.fillRect(sx+i, py, 1, p.h);
+      }
+    }
+  }
+
+  function drawBlocks(){
+    const gY = worldGroundY();
+    for(const b of blocks){
+      const sx = b.x - camX;
+      if(sx< -80 || sx> canvas.width+80) continue;
+      const by = gY-170;
+      if(b.used){
+        ctx.fillStyle = '#8A6A46';
+        ctx.fillRect(sx,by,b.w,b.h);
+        ctx.strokeStyle='rgba(0,0,0,.3)';
+        ctx.strokeRect(sx,by,b.w,b.h);
+      } else {
+        const grad = ctx.createLinearGradient(sx,by,sx,by+b.h);
+        grad.addColorStop(0,'#FFD25C');
+        grad.addColorStop(1,'#E8A21F');
+        ctx.fillStyle = grad;
+        ctx.fillRect(sx,by,b.w,b.h);
+        ctx.strokeStyle='#8A5A12';
+        ctx.lineWidth=2;
+        ctx.strokeRect(sx,by,b.w,b.h);
+        ctx.fillStyle='#fff';
+        ctx.font='bold 22px Trebuchet MS';
+        ctx.textAlign='center';
+        ctx.textBaseline='middle';
+        ctx.fillText('?', sx+b.w/2, by+b.h/2+2);
+      }
+    }
+  }
+
+  function drawFlag(){
+    const gY = worldGroundY();
+    const sx = flagX - camX;
+    if(sx<-60 || sx>canvas.width+60) return;
+    ctx.fillStyle='#7A7A7A';
+    ctx.fillRect(sx, gY-220, 6, 220);
+    ctx.fillStyle= '#4CAF50';
+    ctx.beginPath();
+    ctx.moveTo(sx+6, gY-220);
+    ctx.lineTo(sx+60, gY-205);
+    ctx.lineTo(sx+6, gY-190);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawPlayer(){
+    const sx = player.x - camX;
+    const sy = player.y;
+    ctx.save();
+    ctx.translate(sx+player.w/2, sy+player.h/2);
+    ctx.scale(player.facing,1);
+    ctx.translate(-player.w/2,-player.h/2);
+    // legs
+    ctx.fillStyle = '#3B5FA0';
+    ctx.fillRect(4, player.h-14, 10, 14);
+    ctx.fillRect(20, player.h-14, 10, 14);
+    // body (overalls)
+    ctx.fillStyle = '#3B5FA0';
+    ctx.fillRect(2, player.h-30, player.w-4, 18);
+    // shirt
+    ctx.fillStyle = '#E8483A';
+    ctx.fillRect(2, player.h-38, player.w-4, 10);
+    // arms
+    ctx.fillStyle = '#E8483A';
+    ctx.fillRect(-2, player.h-32, 8, 12);
+    ctx.fillRect(player.w-6, player.h-32, 8, 12);
+    // head
+    ctx.fillStyle='#F1C08A';
+    ctx.fillRect(6, player.h-52, player.w-12, 16);
+    // cap
+    ctx.fillStyle='#E8483A';
+    ctx.fillRect(4, player.h-56, player.w-8, 8);
+    ctx.fillRect(player.w-14, player.h-52, 12, 6);
+    // mustache-ish face dot
+    ctx.fillStyle='#4a2e1a';
+    ctx.fillRect(10, player.h-42, 6, 3);
+    ctx.restore();
+  }
+
+  function drawCoinHUDPulse(){ /* using DOM hud, nothing extra */ }
+
+  function frame(){
+    update();
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawBackground();
+    drawPlatforms();
+    drawBlocks();
+    drawFlag();
+    drawGround();
+    drawPlayer();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------- Screen flow ----------------
+  document.getElementById('startBtn').onclick = ()=>{
+    document.getElementById('startScreen').style.display='none';
+    resetGame();
+    gameState='playing';
+  };
+  document.getElementById('restartBtn1').onclick = ()=>{
+    document.getElementById('winScreen').style.display='none';
+    resetGame();
+    gameState='playing';
+  };
+  document.getElementById('restartBtn2').onclick = ()=>{
+    document.getElementById('loseScreen').style.display='none';
+    resetGame();
+    gameState='playing';
+  };
+
+  resetGame();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
